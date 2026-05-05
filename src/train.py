@@ -76,8 +76,11 @@ def train(args):
 
     # Model
     history_dim = 9 if args.include_dynamics else 4
-    model = DrivingPlanner(history_input_dim=history_dim).to(device)
-    print(f"Params: {sum(p.numel() for p in model.parameters()):,}")
+    model = DrivingPlanner(
+        history_input_dim=history_dim,
+        decoder_type=args.decoder_type,
+    ).to(device)
+    print(f"Decoder: {args.decoder_type} | Params: {sum(p.numel() for p in model.parameters()):,}")
 
     # Optimizer + Scheduler
     optimizer = AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
@@ -85,10 +88,11 @@ def train(args):
 
     best_val_ade = float('inf')
     start_epoch = 1
-    os.makedirs(args.ckpt_dir, exist_ok=True)
+    ckpt_dir = os.path.join(args.ckpt_dir, args.decoder_type)
+    os.makedirs(ckpt_dir, exist_ok=True)
 
     if args.resume:
-        ckpt_path = os.path.join(args.ckpt_dir, 'best.pth')
+        ckpt_path = os.path.join(ckpt_dir, 'best.pth')
         ckpt = torch.load(ckpt_path, map_location=device)
         model.load_state_dict(ckpt['model_state'])
         optimizer.load_state_dict(ckpt['optimizer_state'])
@@ -130,7 +134,7 @@ def train(args):
 
         if val_ade < best_val_ade:
             best_val_ade = val_ade
-            ckpt_path = os.path.join(args.ckpt_dir, 'best.pth')
+            ckpt_path = os.path.join(ckpt_dir, 'best.pth')
             tmp_path = ckpt_path + '.tmp'
             try:
                 torch.save({
@@ -162,6 +166,8 @@ if __name__ == '__main__':
     parser.add_argument('--num_workers',      type=int,   default=4)
     parser.add_argument('--augment_prob',     type=float, default=0.5)
     parser.add_argument('--include_dynamics', action='store_true')
+    parser.add_argument('--decoder_type',     type=str,   default='mlp',
+                        choices=['mlp', 'transformer'])
     parser.add_argument('--resume',           action='store_true')
     parser.add_argument('--wandb_mode',       type=str,   default='online',
                         choices=['online', 'offline', 'disabled'])
