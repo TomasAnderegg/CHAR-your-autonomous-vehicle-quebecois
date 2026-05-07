@@ -90,7 +90,7 @@ class AugmentedNuPlanDataset(Dataset):
         history = torch.cat([xy, torch.sin(heading).unsqueeze(1), torch.cos(heading).unsqueeze(1)], dim=1)
 
 
-        # depth = torch.FloatTensor(data['depth']).permute(2, 0, 1) / 255.0
+        depth = torch.FloatTensor(data['depth']).permute(2, 0, 1) / 255.0
         # semantic_label = torch.LongTensor(data['semantic_label'])
         if not self.test:
             future = torch.FloatTensor(data['sdc_future_feature'])
@@ -103,7 +103,7 @@ class AugmentedNuPlanDataset(Dataset):
             history[:, :2] += torch.randn_like(history[:, :2]) * 0.05  # bruit position
             camera = self.augmentations(camera)
             camera = torch.flip(camera, dims=[2]) # Flip horizontally
-            # depth = torch.flip(depth, dims=[2])
+            depth = torch.flip(depth, dims=[2])
             # semantic_label = torch.flip(semantic_label, dims=[1])
             history[:, 0] = -history[:, 0] # x → -x
             history[:, 2] = -history[:, 2] #  sin(h) → -sin(h)
@@ -123,7 +123,7 @@ class AugmentedNuPlanDataset(Dataset):
                 'camera': camera,
                 'history': history,
                 'driving_command': driving_command,
-                # 'depth': depth,
+                'depth': depth,
                 # 'semantic_label': semantic_label,
             }
         else:
@@ -131,7 +131,7 @@ class AugmentedNuPlanDataset(Dataset):
                 'camera': camera,
                 'history': history,
                 'driving_command': driving_command,
-                # 'depth': depth,
+                'depth': depth,
                 # 'semantic_label': semantic_label,
                 'future': future,
             }
