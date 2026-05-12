@@ -19,9 +19,15 @@ def generate_submission(args):
     ckpt = torch.load(os.path.join(args.ckpt_dir, 'best.pth'), map_location=device)
     saved_args = ckpt.get('args', {})
     include_dynamics = saved_args.get('include_dynamics', False)
+    use_depth_aux    = saved_args.get('use_depth_aux', False)
+    decoder_type     = saved_args.get('decoder_type', 'mlp')
 
     history_dim = 9 if include_dynamics else 4
-    model = DrivingPlanner(history_input_dim=history_dim).to(device)
+    model = DrivingPlanner(
+        history_input_dim=history_dim,
+        use_depth_aux=use_depth_aux,
+        decoder_type=decoder_type,
+    ).to(device)
     model.load_state_dict(ckpt['model_state'])
     model.eval()
     print(f"Loaded checkpoint (epoch {ckpt['epoch']}, val ADE={ckpt['val_ade']:.4f})")
@@ -35,7 +41,7 @@ def generate_submission(args):
     )
     test_loader = DataLoader(
         test_ds, batch_size=32, shuffle=False,
-        num_workers=4, pin_memory=True
+        num_workers=0, pin_memory=True
     )
     print(f"Test samples: {len(test_ds)}")
 
@@ -46,7 +52,7 @@ def generate_submission(args):
             command = batch['driving_command'].to(device)
             history = batch['history'].to(device)
 
-            pred = model(image, command, history)   # (B, 60, 3)
+            pred, _ = model(image, command, history)  # (B, 60, 3)
             all_preds.append(pred.cpu().numpy())
 
     all_preds = np.concatenate(all_preds, axis=0)  # (N, 60, 3)

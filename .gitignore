@@ -60,6 +60,9 @@ dist/
 build/
 .eggs/
 
+# Secrets
+.env
+
 # Environnements virtuels
 venv/
 env/

@@ -2,6 +2,7 @@ import os
 import sys
 import argparse
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
@@ -11,6 +12,21 @@ import wandb
 sys.path.append(os.path.dirname(__file__))
 from data_loader import AugmentedNuPlanDataset, get_data_paths
 from model import DrivingPlanner
+
+
+# ── Loss ──────────────────────────────────────────────────────────────────────
+def trajectory_loss(pred, target, loss_type='l2', temporal_weight=False, max_weight=5.0):
+    diff = pred[..., :2] - target[..., :2]                           # (B, 60, 2)
+    if loss_type == 'huber':
+        per_step = F.smooth_l1_loss(diff, torch.zeros_like(diff), reduction='none').sum(-1)  # (B, 60)
+    else:
+        per_step = torch.norm(diff, dim=-1)                          # (B, 60)
+    if temporal_weight:
+        T       = per_step.shape[1]
+        weights = torch.linspace(1.0, max_weight, T, device=pred.device)
+        weights = weights / weights.mean()
+        per_step = per_step * weights.unsqueeze(0)
+    return per_step.mean()
 
 
 # ── Metric ────────────────────────────────────────────────────────────────────
@@ -31,7 +47,7 @@ def validate(model, loader, device):
         history = batch['history'].to(device)
         future  = batch['future'].to(device)
 
-        pred = model(image, command, history)
+        pred, _ = model(image, command, history)
         ade  = compute_ade(pred, future)
         total_ade += ade.item() * image.size(0)
         n += image.size(0)
@@ -78,9 +94,12 @@ def train(args):
     history_dim = 9 if args.include_dynamics else 4
     model = DrivingPlanner(
         history_input_dim=history_dim,
+        use_depth_aux=args.use_depth_aux,
         decoder_type=args.decoder_type,
+        dropout=args.dropout,
     ).to(device)
-    print(f"Decoder: {args.decoder_type} | Params: {sum(p.numel() for p in model.parameters()):,}")
+    print(f"Decoder: {args.decoder_type}")
+    print(f"Params: {sum(p.numel() for p in model.parameters()):,}")
 
     # Optimizer + Scheduler
     optimizer = AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
@@ -88,11 +107,10 @@ def train(args):
 
     best_val_ade = float('inf')
     start_epoch = 1
-    ckpt_dir = os.path.join(args.ckpt_dir, args.decoder_type)
-    os.makedirs(ckpt_dir, exist_ok=True)
+    os.makedirs(args.ckpt_dir, exist_ok=True)
 
     if args.resume:
-        ckpt_path = os.path.join(ckpt_dir, 'best.pth')
+        ckpt_path = os.path.join(args.ckpt_dir, 'best.pth')
         ckpt = torch.load(ckpt_path, map_location=device)
         model.load_state_dict(ckpt['model_state'])
         optimizer.load_state_dict(ckpt['optimizer_state'])
@@ -113,16 +131,24 @@ def train(args):
             future  = batch['future'].to(device)
 
             optimizer.zero_grad()
-            pred = model(image, command, history)   # (B, 60, 3)
-            dist = torch.norm(pred[..., :2] - future[..., :2], dim=-1)  # (B, 60)
-            loss = dist.mean()
+            pred, depth_pred = model(image, command, history)
+            loss = trajectory_loss(
+                pred, future,
+                loss_type=args.loss_type,
+                temporal_weight=args.temporal_weight,
+                max_weight=args.max_weight,
+            )
+
+            if args.use_depth_aux and depth_pred is not None:
+                depth = batch['depth'].to(device)
+                loss = loss + args.lambda_depth * F.l1_loss(depth_pred, depth)
 
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
 
-            train_loss += loss.item()
-            pbar.set_postfix({'loss': f'{loss.item():.4f}'})
+            train_loss += dist.mean().item()
+            pbar.set_postfix({'loss': f'{dist.mean().item():.4f}'})
 
         scheduler.step()
         train_loss /= len(train_loader)
@@ -134,7 +160,7 @@ def train(args):
 
         if val_ade < best_val_ade:
             best_val_ade = val_ade
-            ckpt_path = os.path.join(ckpt_dir, 'best.pth')
+            ckpt_path = os.path.join(args.ckpt_dir, 'best.pth')
             tmp_path = ckpt_path + '.tmp'
             try:
                 torch.save({
@@ -166,8 +192,15 @@ if __name__ == '__main__':
     parser.add_argument('--num_workers',      type=int,   default=4)
     parser.add_argument('--augment_prob',     type=float, default=0.5)
     parser.add_argument('--include_dynamics', action='store_true')
-    parser.add_argument('--decoder_type',     type=str,   default='mlp',
-                        choices=['mlp', 'transformer'])
+    parser.add_argument('--dropout',          type=float, default=0.3)
+    parser.add_argument('--loss_type',        type=str,   default='l2',
+                        choices=['l2', 'huber'])
+    parser.add_argument('--temporal_weight',  action='store_true')
+    parser.add_argument('--max_weight',       type=float, default=5.0)
+    parser.add_argument('--use_depth_aux',    action='store_true')
+    parser.add_argument('--decoder_type',     type=str, default='mlp',
+                        choices=['mlp', 'gru'])
+    parser.add_argument('--lambda_depth',     type=float, default=0.1)
     parser.add_argument('--resume',           action='store_true')
     parser.add_argument('--wandb_mode',       type=str,   default='online',
                         choices=['online', 'offline', 'disabled'])
