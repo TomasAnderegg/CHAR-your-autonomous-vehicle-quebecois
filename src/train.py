@@ -147,8 +147,8 @@ def train(args):
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
 
-            train_loss += dist.mean().item()
-            pbar.set_postfix({'loss': f'{dist.mean().item():.4f}'})
+            train_loss += loss.item()
+            pbar.set_postfix({'loss': f'{loss.item():.4f}'})
 
         scheduler.step()
         train_loss /= len(train_loader)
