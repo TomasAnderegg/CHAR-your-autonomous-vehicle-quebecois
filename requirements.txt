@@ -6,3 +6,4 @@ gdown
 wandb
 tqdm
 Pillow
+openai-clip
