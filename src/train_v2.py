@@ -1,6 +1,8 @@
 import os
 import sys
 import argparse
+import random
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
@@ -8,6 +10,15 @@ from torch.optim import AdamW
 from torch.optim.lr_scheduler import OneCycleLR
 from tqdm import tqdm
 import wandb
+
+
+def set_seed(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
 sys.path.append(os.path.dirname(__file__))
 from data_loader import AugmentedNuPlanDataset, get_data_paths
@@ -49,11 +60,13 @@ def validate(model, loader, device):
 
 
 def train(args):
+    set_seed(args.seed)
+
     wandb.init(project="dlav-m2", entity="tjga-98-epfl",
                config=vars(args), mode=args.wandb_mode)
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    print(f"Device: {device}")
+    print(f"Device: {device} | Seed: {args.seed}")
 
     paths    = get_data_paths(args.data_dir)
     train_ds = AugmentedNuPlanDataset(paths['train'], test=False,
@@ -166,6 +179,7 @@ if __name__ == '__main__':
     parser.add_argument('--lambda_semantic',  type=float, default=0.2)
     parser.add_argument('--near_weight',      type=float, default=0.5)
     parser.add_argument('--far_weight',       type=float, default=2.5)
+    parser.add_argument('--seed',             type=int,   default=42)
     parser.add_argument('--resume',           action='store_true')
     parser.add_argument('--wandb_mode',       type=str,   default='online',
                         choices=['online', 'offline', 'disabled'])

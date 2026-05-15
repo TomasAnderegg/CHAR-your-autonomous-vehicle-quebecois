@@ -16,6 +16,7 @@
 *.parquet
 *.feather
 *.arrow
+*.png
 
 # Modèles entraînés
 *.pt
