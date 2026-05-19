@@ -221,6 +221,137 @@ class AugmentedNuPlanDataset(Dataset):
         
         return augmented_trajectory
             
+class M3Dataset(Dataset):
+    """
+    Dataset for Milestone 3 (sim-to-real).
+
+    Handles two data formats:
+    - Simulated train data (is_real=False): driving_command is a string
+      ('forward'/'left'/'right') → mapped to int 0/1/2.
+    - Real val/test data (is_real=True): driving_command is a one-hot numpy
+      array (4,) → argmax, clamped to [0, 2] for embedding compatibility.
+      test_public_real has no driving_command at all → defaults to 0.
+
+    Augmentation is applied only to simulated training data (is_real=False,
+    test=False) to bridge the sim-to-real visual gap.
+    """
+
+    IMAGENET_MEAN = [0.485, 0.456, 0.406]
+    IMAGENET_STD  = [0.229, 0.224, 0.225]
+
+    def __init__(self, data_path, test=False, is_real=False, augment_prob=0.7,
+                 use_rich_history=True):
+        self.data_path        = data_path
+        self.test             = test
+        self.is_real          = is_real
+        self.use_rich_history = use_rich_history
+        self.do_augment       = (not test) and (not is_real) and (augment_prob > 0)
+        self.augment_prob     = augment_prob
+
+        if test:
+            fns = sorted([f for f in os.listdir(data_path) if f.endswith('.pkl')],
+                         key=lambda f: int(os.path.splitext(f)[0]))
+        else:
+            fns = [f for f in os.listdir(data_path) if f.endswith('.pkl')]
+        self.samples = [os.path.join(data_path, f) for f in fns]
+
+        self.normalize = transforms.Normalize(
+            mean=self.IMAGENET_MEAN, std=self.IMAGENET_STD)
+
+        # Strong sim-to-real augmentation pipeline
+        self.color_jitter = transforms.ColorJitter(
+            brightness=0.4, contrast=0.4, saturation=0.4, hue=0.15)
+        self.blur         = transforms.GaussianBlur(kernel_size=5, sigma=(0.1, 2.0))
+        self.grayscale    = transforms.RandomGrayscale(p=0.15)
+        self.erasing      = transforms.RandomErasing(p=0.25, scale=(0.02, 0.12))
+
+    def __len__(self):
+        return len(self.samples)
+
+    def __getitem__(self, idx):
+        with open(self.samples[idx], 'rb') as f:
+            data = pickle.load(f)
+
+        # ── Camera ───────────────────────────────────────────────────────
+        camera = torch.FloatTensor(data['camera']).permute(2, 0, 1) / 255.0
+
+        # ── History ──────────────────────────────────────────────────────
+        raw_history = np.array(data['sdc_history_feature'], dtype=np.float32)
+        if self.use_rich_history:
+            history = torch.FloatTensor(build_history(raw_history))   # (21, 6)
+        else:
+            xy      = torch.FloatTensor(raw_history[:, :2])
+            heading = torch.FloatTensor(raw_history[:, 2])
+            history = torch.cat(
+                [xy, torch.sin(heading).unsqueeze(1),
+                 torch.cos(heading).unsqueeze(1)], dim=1)              # (21, 4)
+
+        # ── Driving command ───────────────────────────────────────────────
+        if 'driving_command' not in data:
+            # test_public_real has no command → default to forward (0)
+            cmd = 0
+        elif self.is_real:
+            # val_real: one-hot numpy (4,) → argmax, clamped to [0, 2]
+            cmd = int(np.array(data['driving_command']).argmax())
+            cmd = min(cmd, 2)
+        else:
+            # simulated train: string command
+            cmd = COMMAND_MAP[data['driving_command']]
+        driving_command = torch.tensor(cmd, dtype=torch.long)
+
+        # ── Future trajectory (not available in test) ─────────────────────
+        if not self.test:
+            future = torch.FloatTensor(data['sdc_future_feature'])
+
+        # ── Augmentation (sim train only) ─────────────────────────────────
+        flip = self.do_augment and random.random() < self.augment_prob
+        if flip:
+            # Color / texture augmentation
+            if random.random() < 0.8:
+                camera = self.color_jitter(camera)
+            if random.random() < 0.15:
+                camera = self.grayscale(camera)
+            if random.random() < 0.3:
+                camera = self.blur(camera)
+            # Gaussian noise
+            if random.random() < 0.3:
+                camera = (camera + torch.randn_like(camera) * 0.04).clamp(0.0, 1.0)
+            # Horizontal flip + consistent trajectory inversion
+            camera = torch.flip(camera, dims=[2])
+            history[:, 0] = -history[:, 0]   # x → -x
+            history[:, 2] = -history[:, 2]   # sin(h) → -sin(h)
+            if self.use_rich_history:
+                history[:, 5] = -history[:, 5]   # curvature → -curvature
+            if not self.test:
+                future[:, 0] = -future[:, 0]
+                future[:, 2] = -future[:, 2]
+            if cmd == 1:
+                cmd = 2
+            elif cmd == 2:
+                cmd = 1
+            driving_command = torch.tensor(cmd, dtype=torch.long)
+
+        # ── Normalize + RandomErasing (after flip so erasing is not flipped) ──
+        camera = self.normalize(camera)
+        if self.do_augment and random.random() < 0.25:
+            camera = self.erasing(camera)
+
+        # ── Trajectory normalization: relative to last known position ─────
+        origin = history[-1, :2].clone()
+        history[:, :2] = history[:, :2] - origin
+        if not self.test:
+            future[:, :2] = future[:, :2] - origin
+
+        sample = {
+            'camera':          camera,
+            'history':         history,
+            'driving_command': driving_command,
+        }
+        if not self.test:
+            sample['future'] = future
+        return sample
+
+
 def visualize_samples(dataset, num_samples=4):
     
     # Define the inverse normalization transform
