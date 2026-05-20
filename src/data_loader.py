@@ -1,4 +1,5 @@
 import os
+import sys
 import gdown
 import zipfile
 import pickle
@@ -8,6 +9,16 @@ import random
 import torch
 from torch.utils.data import Dataset
 from torchvision import transforms
+
+# Workaround: pkl files saved with numpy>=2.0 use numpy._core,
+# but the container may have numpy<2.0 which has numpy.core instead.
+if not hasattr(np, '_core'):
+    import numpy.core as _np_core
+    sys.modules.setdefault('numpy._core', _np_core)
+    for _sub in ['multiarray', 'numeric', 'umath', 'fromnumeric']:
+        _m = sys.modules.get(f'numpy.core.{_sub}')
+        if _m is not None:
+            sys.modules.setdefault(f'numpy._core.{_sub}', _m)
 
 COMMAND_MAP = {'forward': 0, 'left': 1, 'right': 2}
 

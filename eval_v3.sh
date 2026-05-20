@@ -9,10 +9,10 @@
 
 set -e
 module load gcc python cuda
-export PATH="/home/jrsimon/miniconda3/envs/dlav_env/bin:$PATH"
-cd /home/jrsimon/final-project-char
+export PATH="/home/garate/miniconda3/envs/nanofm/bin:$PATH"
+cd /home/garate/CHAR
 
-mkdir -p logs /home/jrsimon/DLAV_results
+mkdir -p logs checkpoints submissions/Milestone3
 
 /home/jrsimon/miniconda3/envs/dlav_env/bin/python src/eval_v3.py \
     --test_dir   test_public_real/test_public_real \

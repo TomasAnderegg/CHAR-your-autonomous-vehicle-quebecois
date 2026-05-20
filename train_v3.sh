@@ -8,26 +8,23 @@
 #SBATCH --time=06:00:00
 
 set -e
-module load gcc python cuda
-export PATH="/home/jrsimon/miniconda3/envs/dlav_env/bin:$PATH"
-cd /home/jrsimon/final-project-char
+cd /home/garate/CHAR
+mkdir -p logs checkpoints/v3 submissions
 
-mkdir -p logs checkpoints/v3 /home/jrsimon/DLAV_results
-
-/home/jrsimon/miniconda3/envs/dlav_env/bin/python src/train_v3.py \
-    --train_dir    data/train/train \
-    --val_real_dir data/val_real/val_real \
-    --ckpt_dir     checkpoints/v3 \
+python3 src/train_v3.py \
+    --train_dir    /home/garate/CHAR/data/train \
+    --val_real_dir /home/garate/CHAR/data/val_real \
+    --ckpt_dir     /home/garate/CHAR/checkpoints/v3 \
     --ckpt_name    best_v3.pth \
-    --pretrained   best_v2/best_v2.pth \
+    --pretrained   /home/garate/CHAR/checkpoints/v2/best_v2.pth \
     --epochs       50 \
     --batch_size   32 \
     --lr           1e-4 \
-    --num_workers  4 \
+    --num_workers  2 \
     --augment_prob 0.7 \
     --dropout      0.1 \
     --decoder_type mlp \
-    --wandb_mode   disabled
+    --seed         42 \
+    --wandb_mode   online
 
-cp checkpoints/v3/best_v3.pth /home/jrsimon/DLAV_results/best_v3.pth
-echo "Best checkpoint exported to /home/jrsimon/DLAV_results/best_v3.pth"
+echo "Done. Best checkpoint at /home/garate/CHAR/checkpoints/v3/best_v3.pth"
