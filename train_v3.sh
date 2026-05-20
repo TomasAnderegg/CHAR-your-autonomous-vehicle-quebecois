@@ -27,7 +27,7 @@ mkdir -p logs checkpoints/v3 /home/jrsimon/DLAV_results
     --augment_prob 0.7 \
     --dropout      0.1 \
     --decoder_type mlp \
-    --wandb_mode   online
+    --wandb_mode   disabled
 
 cp checkpoints/v3/best_v3.pth /home/jrsimon/DLAV_results/best_v3.pth
 echo "Best checkpoint exported to /home/jrsimon/DLAV_results/best_v3.pth"
