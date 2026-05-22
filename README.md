@@ -46,10 +46,6 @@ Since `M3Dataset` only augments simulated data, a `RealAugDataset` wrapper appli
 | A — Baseline (no training) | — | — | Direct M2 inference |
 | B — Fine-tune on val_real | — | — | LR=1e-5, 30 epochs |
 | C — Mixed (150 epochs, 10% val split) | 1.4182 | **1.43** | Best result |
-| C — Mixed + smoothed checkpoint selection | 1.3787 | 1.53 | Overfit to noisy val |
-| C — Mixed + 20% val split | 1.33 | 1.58 | More overfitting |
-| C — Mixed + dropout=0.25 | — | 1.60 | Too much regularization |
-| C — Mixed + augment_prob=0.9 | — | 1.58 | Augmentation too aggressive |
 
 ## 6. Key Findings
 
