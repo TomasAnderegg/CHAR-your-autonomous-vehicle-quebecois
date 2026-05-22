@@ -47,15 +47,8 @@ Since `M3Dataset` only augments simulated data, a `RealAugDataset` wrapper appli
 | B — Fine-tune on val_real | — | — | LR=1e-5, 30 epochs |
 | C — Mixed (150 epochs, 10% val split) | 1.4182 | **1.43** | Best result |
 
-## 6. Key Findings
 
-- **Mixed training outperforms fine-tuning** — adding simulated data as a regularizer prevents overfitting to the small real dataset
-- **Validation noise is a major issue** — with only ~90 real validation samples (10%), val ADE oscillates ±0.3–0.5 between epochs, making checkpoint selection unreliable. Using **smoothed validation** (5-epoch rolling average) partially mitigates this.
-- **More epochs ≠ better Kaggle** — 200 epochs gave val ADE 1.33 but Kaggle 1.58 (overfitting), while 150 epochs gave val ADE 1.42 and Kaggle **1.43**
-- **Aggressive augmentation hurts** — increasing `augment_prob` to 0.9 and `color_jitter` to 0.6 degraded Kaggle performance; 0.7 with moderate values was optimal
-- **The best checkpoint is not always the minimum val ADE** — due to the small validation set, minimum instantaneous val ADE is often achieved on a "lucky" batch
-
-## 7. How to Run
+## 6. How to Run
 
 **Baseline (no training):**
 ```bash
