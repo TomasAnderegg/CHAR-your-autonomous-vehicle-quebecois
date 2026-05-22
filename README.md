@@ -40,6 +40,10 @@ Since `M3Dataset` only augments simulated data, a `RealAugDataset` wrapper appli
 | Horizontal flip | per `augment_prob` | + command swap + trajectory mirror |
 
 ## 5. Results
+### 5.1 Training Progress
+The following plots illustrate the convergence of the model.
+
+![Training Loss and Validation ADE Curves](assets/train_val_loss_m3.png)
 
 | Strategy | Val ADE (real) | Kaggle ADE | Notes |
 |---|---|---|---|
