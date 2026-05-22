@@ -10,7 +10,7 @@ Milestone 3 introduces **real-world driving data** (`val_real`, `test_public_rea
 ## 2. Architecture
 ![Pipeline_m3](assets/M3_scheme_pipeline.png)
 
-`CHAR` is reused as-is, with auxiliary heads disabled:
+`CHAR` is reused as-is, with no auxiliary heads:
 - EfficientNet-B0 backbone (pretrained weights from M2)
 - Bidirectional GRU + Temporal Attention
 - Command embedding + Fusion MLP
