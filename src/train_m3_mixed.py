@@ -151,7 +151,8 @@ def main(args):
                            epochs=args.epochs, pct_start=0.1)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.ckpt_out)), exist_ok=True)
-    best_ade = float('inf')
+    best_ade     = float('inf')
+    recent_ades  = []   # sliding window for smoothed val ADE
 
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -171,23 +172,33 @@ def main(args):
         val_ade   = validate(model, val_loader, device)
         avg_loss  = total_loss / len(train_loader)
         lr_now    = optimizer.param_groups[0]['lr']
-        print(f"Epoch {epoch:3d} | Loss: {avg_loss:.4f} | Val ADE: {val_ade:.4f} | LR: {lr_now:.2e}")
+
+        # Smoothed val ADE — sliding window of last 5 epochs
+        recent_ades.append(val_ade)
+        if len(recent_ades) > 5:
+            recent_ades.pop(0)
+        smoothed_ade = sum(recent_ades) / len(recent_ades)
+
+        print(f"Epoch {epoch:3d} | Loss: {avg_loss:.4f} | Val ADE: {val_ade:.4f} | Smoothed: {smoothed_ade:.4f} | LR: {lr_now:.2e}")
 
         wandb.log({
             'epoch':        epoch,
             'train_loss':   avg_loss,
             'val_ade':      val_ade,
-            'best_val_ade': min(best_ade, val_ade),
+            'val_ade_smooth': smoothed_ade,
+            'best_val_ade': min(best_ade, smoothed_ade),
             'lr':           lr_now,
         })
 
-        if val_ade < best_ade:
-            best_ade = val_ade
+        # Save based on smoothed ADE (needs at least 3 epochs in window)
+        if len(recent_ades) >= 3 and smoothed_ade < best_ade:
+            best_ade = smoothed_ade
             torch.save({'epoch': epoch, 'model_state': model.state_dict(),
-                        'val_ade': val_ade, 'args': vars(args)}, args.ckpt_out)
-            print(f"  ✓ Saved best (ADE={best_ade:.4f})")
-            wandb.run.summary['best_val_ade'] = best_ade
-            wandb.run.summary['best_epoch']   = epoch
+                        'val_ade': val_ade, 'smoothed_ade': smoothed_ade,
+                        'args': vars(args)}, args.ckpt_out)
+            print(f"  ✓ Saved best (smoothed ADE={best_ade:.4f}, raw={val_ade:.4f})")
+            wandb.run.summary['best_val_ade']    = best_ade
+            wandb.run.summary['best_epoch']      = epoch
 
     print(f"\nBest val ADE: {best_ade:.4f}")
     wandb.finish()
@@ -213,3 +224,5 @@ if __name__ == '__main__':
     parser.add_argument('--wandb_mode',   type=str,   default='online',
                         choices=['online', 'offline', 'disabled'])
     main(parser.parse_args())
+
+# runai submit m3-mixed   --image registry.rcp.epfl.ch/ee-559-garate/my-toolbox:v0.2   --gpu 1 --pvc home:${HOME} -e HOME=${HOME}   -e WANDB_API_KEY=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   --run-as-uid 214984 --run-as-gid 30264 --large-shm   --command -- python3 /home/garate/CHAR/src/train_m3_mixed.py     --train_dir /home/garate/CHAR/data/train     --val_dir   /home/garate/CHAR/data/val_real     --test_dir  /home/garate/CHAR/data/test_public_real     --ckpt_out  /home/garate/CHAR/checkpoints/m3_mixed/best.pth     --output    /home/garate/CHAR/submissions/submission_phase3_mixed.csv     --epochs 100 --lr 5e-4 --batch_size 32 --num_workers 2
