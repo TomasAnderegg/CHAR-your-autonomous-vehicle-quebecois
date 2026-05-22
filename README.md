@@ -47,8 +47,8 @@ The following plots illustrate the convergence of the model.
 
 | Strategy | Val ADE (real) | Kaggle ADE | Notes |
 |---|---|---|---|
-| A — Baseline (no training) | — | — | Direct M2 inference |
-| B — Fine-tune on val_real | — | — | LR=1e-5, 30 epochs |
+| A — Baseline (no training) | 2.66 | 2.23 | Direct M2 inference |
+| B — Fine-tune on val_real | 1.94 | 1.91 | LR=1e-5, 30 epochs |
 | C — Mixed (150 epochs, 10% val split) | 1.4182 | **1.43** | Best result |
 
 
